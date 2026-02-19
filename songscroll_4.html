@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SongScroll</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ---- THEME VARIABLES ---- */
+  :root {
+    --bg: #0e0e0e; --surface: #1a1a1a; --surface2: #242424; --border: #2e2e2e;
+    --accent: #c8a96e; --accent2: #e8c99e; --text: #f0ead8; --text2: #9e9880;
+    --text3: #5e5a50; --danger: #c0614a; --success: #6a9e72;
+    --chord-color: #c8a96e; --radius: 12px; --radius-sm: 8px;
+    --perform-bg: #080808; --perform-text: #ffffff; --perform-surface: #0e0e0e;
+    --perform-border: #1e1e1e; --perform-controls-bg: rgba(8,8,8,0.97);
+    --lyrics-size: 18px;
+  }
+  body.light-mode {
+    --bg: #f5f0e8; --surface: #ffffff; --surface2: #ede8de; --border: #d4cfc4;
+    --text: #1a1710; --text2: #6b6550; --text3: #a09880;
+    --chord-color: #8a5e1a;
+    --perform-bg: #f0ece2; --perform-text: #1a1710; --perform-surface: #ffffff;
+    --perform-border: #d4cfc4; --perform-controls-bg: rgba(240,236,226,0.97);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  button, input, select, textarea, a { touch-action: manipulation; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; -webkit-font-smoothing: antialiased; transition: background 0.3s, color 0.3s; }
+
+  .screen { display: none; min-height: 100vh; flex-direction: column; pointer-events: none; }
+  .screen.active { display: flex; pointer-events: all; }
+
+  .app-header { padding: 20px 20px 0; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .logo { font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 900; color: var(--accent); letter-spacing: -0.5px; }
+  .logo span { color: var(--text2); font-weight: 400; }
+
+  .tab-bar { display: flex; padding: 16px 20px 0; gap: 4px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .tab-btn { flex: 1; padding: 10px 8px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text3); font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .content { flex: 1; overflow-y: auto; padding: 20px; -webkit-overflow-scrolling: touch; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: var(--radius-sm); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: all 0.2s; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: #1a1400; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sm { padding: 7px 12px; font-size: 12px; }
+  .btn-icon { padding: 8px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); color: var(--text2); cursor: pointer; font-size: 16px; transition: all 0.2s; }
+  .btn-icon:hover { color: var(--accent); border-color: var(--accent); }
+  .btn-icon.active { color: var(--accent); border-color: var(--accent); background: rgba(200,169,110,0.15); }
+
+  .song-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: space-between; gap: 12px; -webkit-user-select: none; user-select: none; }
+  .song-card:hover { border-color: var(--accent); background: var(--surface2); }
+  .song-card-info { flex: 1; min-width: 0; }
+  .song-card-title { font-family: 'Playfair Display', serif; font-size: 17px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-card-meta { font-size: 12px; color: var(--text3); margin-top: 3px; font-family: 'DM Mono', monospace; }
+  .song-card-note { font-size: 11px; color: var(--accent); margin-top: 4px; font-family: 'DM Mono', monospace; }
+  .song-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--text3); }
+  .empty-state-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-state h3 { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--text2); margin-bottom: 8px; }
+  .empty-state p { font-size: 14px; line-height: 1.6; }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; align-items: flex-end; justify-content: center; pointer-events: none; }
+  .modal-overlay.active { display: flex; pointer-events: all; }
+  .modal { background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; padding: 24px 20px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border); border-bottom: none; animation: slideUp 0.3s ease; }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-title { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+  .modal-close { background: none; border: none; color: var(--text3); font-size: 22px; cursor: pointer; padding: 4px; }
+
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 12px; color: var(--text2); margin-bottom: 6px; display: block; font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; }
+  .form-input, .form-textarea, .form-select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 15px; outline: none; transition: border-color 0.2s; -webkit-appearance: none; }
+  .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent); }
+  .form-textarea { resize: vertical; min-height: 200px; font-family: 'DM Mono', monospace; font-size: 13px; line-height: 1.8; }
+  .form-select option { background: var(--surface2); }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+
+  .autosave-badge { font-size: 11px; color: var(--success); font-family: 'DM Mono', monospace; opacity: 0; transition: opacity 0.4s; margin-left: 8px; }
+  .autosave-badge.show { opacity: 1; }
+
+  .upload-area { border: 2px dashed var(--border); border-radius: var(--radius); padding: 22px 20px; text-align: center; cursor: pointer; transition: all 0.2s; color: var(--text3); margin-bottom: 12px; }
+  .upload-area:hover { border-color: var(--accent); color: var(--accent); }
+  .upload-area input { display: none; }
+
+  /* ---- MULTI-PAGE PHOTO OCR ---- */
+  .photo-drop-zone { border: 2px dashed var(--accent); border-radius: var(--radius); padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.2s; color: var(--accent); background: rgba(200,169,110,0.04); margin-bottom: 16px; }
+  .photo-drop-zone:hover { background: rgba(200,169,110,0.1); }
+  .photo-drop-zone input { display: none; }
+  .pages-strip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 12px; margin-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .pages-strip::-webkit-scrollbar { height: 3px; }
+  .pages-strip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .page-thumb { flex-shrink: 0; width: 80px; position: relative; border-radius: var(--radius-sm); overflow: hidden; border: 2px solid var(--border); cursor: pointer; transition: border-color 0.2s; }
+  .page-thumb:hover { border-color: var(--accent); }
+  .page-thumb img { width: 80px; height: 110px; object-fit: cover; display: block; }
+  .page-thumb-label { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.7); font-size: 10px; color: var(--text2); text-align: center; padding: 3px; font-family: 'DM Mono', monospace; }
+  .page-thumb-remove { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); border: none; color: white; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .page-thumb.processing { border-color: var(--accent); }
+  .page-thumb.done { border-color: var(--success); }
+  .pages-add-btn { flex-shrink: 0; width: 80px; height: 110px; border: 2px dashed var(--border); border-radius: var(--radius-sm); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; color: var(--text3); font-size: 11px; transition: all 0.2s; background: none; }
+  .pages-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .ocr-progress-wrap { margin: 12px 0; }
+  .ocr-progress-label { font-size: 12px; color: var(--text3); margin-bottom: 6px; font-family: 'DM Mono', monospace; }
+  .ocr-progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .ocr-progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.4s ease; width: 0%; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-icon { display: inline-block; animation: spin 1s linear infinite; }
+
+  /* ---- SETLISTS ---- */
+  .setlist-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; -webkit-user-select: none; user-select: none; }
+  .setlist-card:hover { border-color: var(--accent); }
+  .setlist-card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+  .setlist-card-title { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 700; }
+  .setlist-card-meta { font-size: 12px; color: var(--text3); font-family: 'DM Mono', monospace; margin-top: 4px; }
+  .setlist-songs-preview { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .setlist-pill { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-size: 11px; color: var(--text2); font-family: 'DM Mono', monospace; }
+  /* Total time badge on setlist */
+  .setlist-time-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(200,169,110,0.12); border: 1px solid rgba(200,169,110,0.3); border-radius: 20px; padding: 3px 10px; font-size: 11px; color: var(--accent); font-family: 'DM Mono', monospace; margin-top: 8px; }
+
+  .fab { position: fixed; bottom: 24px; right: 20px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #1a1400; font-size: 26px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 20px rgba(200,169,110,0.4); z-index: 50; transition: all 0.2s; }
+  .fab:hover { transform: scale(1.05); background: var(--accent2); }
+
+  /* ---- PERFORMANCE SCREEN ---- */
+  #performScreen { background: var(--perform-bg); position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column; transition: background 0.3s; pointer-events: none; }
+  #performScreen.active { display: flex; pointer-events: all; }
+  .perform-header { padding: 10px 16px; background: var(--perform-surface); border-bottom: 1px solid var(--perform-border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 8px; }
+  .perform-title { font-family: 'Playfair Display', serif; font-size: 17px; font-weight: 700; color: var(--accent); flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .perform-note { background: rgba(200,169,110,0.1); border-bottom: 1px solid rgba(200,169,110,0.2); padding: 8px 20px; font-family: 'DM Mono', monospace; font-size: 13px; color: var(--accent); text-align: center; flex-shrink: 0; }
+  .perform-note-label { color: var(--text3); font-size: 11px; margin-right: 8px; text-transform: uppercase; }
+
+  /* Toolbar row: transpose + font size + theme toggle */
+  .perform-toolbar { background: var(--perform-surface); border-bottom: 1px solid var(--perform-border); padding: 7px 16px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; overflow-x: auto; }
+  .perform-toolbar::-webkit-scrollbar { display: none; }
+  .toolbar-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .toolbar-label { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: 0.5px; }
+  .toolbar-divider { width: 1px; height: 20px; background: var(--perform-border); flex-shrink: 0; }
+
+  .ptrans-btn { width: 28px; height: 28px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; flex-shrink: 0; }
+  .ptrans-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .ptrans-display { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--accent); min-width: 68px; text-align: center; flex-shrink: 0; }
+  .ptrans-save-btn { font-size: 11px; padding: 3px 8px; border-radius: 10px; background: rgba(200,169,110,0.15); border: 1px solid rgba(200,169,110,0.3); color: var(--accent); cursor: pointer; font-family: 'DM Mono', monospace; white-space: nowrap; flex-shrink: 0; transition: all 0.2s; }
+  .ptrans-save-btn:hover { background: rgba(200,169,110,0.3); }
+  .ptrans-save-btn.saved { background: rgba(106,158,114,0.2); border-color: var(--success); color: var(--success); }
+
+  .font-size-btn { width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; font-family: 'DM Mono', monospace; font-weight: 700; flex-shrink: 0; }
+  .font-size-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .font-size-display { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--accent); min-width: 36px; text-align: center; flex-shrink: 0; }
+
+  .theme-toggle { width: 28px; height: 28px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; font-size: 14px; flex-shrink: 0; }
+  .theme-toggle:hover { border-color: var(--accent); }
+
+  .perform-content { flex: 1; overflow-y: auto; padding: 28px 24px 40px; -webkit-overflow-scrolling: touch; }
+  .perform-lyrics { font-family: 'DM Mono', monospace; font-size: var(--lyrics-size); line-height: 2.4; color: var(--perform-text); white-space: pre-wrap; word-wrap: break-word; font-weight: 500; transition: font-size 0.2s; }
+  .perform-lyrics .chord { color: var(--chord-color); font-weight: 700; }
+
+  .perform-controls { flex-shrink: 0; background: var(--perform-controls-bg); backdrop-filter: blur(10px); border-top: 1px solid var(--perform-border); padding: 12px 20px 24px; display: flex; align-items: center; gap: 12px; }
+  .speed-control { display: flex; align-items: center; gap: 8px; flex: 1; }
+  .speed-label { font-size: 11px; color: var(--text3); font-family: 'DM Mono', monospace; width: 30px; }
+  .speed-slider { flex: 1; -webkit-appearance: none; height: 3px; background: var(--border); border-radius: 2px; outline: none; }
+  .speed-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .play-btn { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); border: none; color: #1a1400; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; }
+  .play-btn:active { transform: scale(0.95); }
+  .scroll-nudge-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.15s; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .scroll-nudge-btn.nudging { border-color: var(--accent); color: var(--accent); }
+
+  /* ---- SETLIST VIEW ---- */
+  .setlist-view-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: all 0.2s; -webkit-user-select: none; user-select: none; }
+  .setlist-view-item:hover { border-color: var(--accent); }
+  .setlist-num { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text3); width: 22px; flex-shrink: 0; }
+  .setlist-item-title { font-size: 15px; font-weight: 500; flex: 1; }
+  .setlist-item-meta { text-align: right; }
+  .setlist-item-note { font-size: 11px; color: var(--accent); font-family: 'DM Mono', monospace; }
+  .setlist-item-dur { font-size: 11px; color: var(--text3); font-family: 'DM Mono', monospace; }
+
+  /* Running time panel in setlist view */
+  .setlist-time-panel { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+  .setlist-time-totals { display: flex; gap: 0; margin-bottom: 12px; }
+  .setlist-time-col { flex: 1; padding: 0 12px; border-right: 1px solid var(--border); }
+  .setlist-time-col:first-child { padding-left: 0; }
+  .setlist-time-col:last-child { border-right: none; }
+  .setlist-time-label { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
+  .setlist-time-value { font-family: 'Playfair Display', serif; font-size: 22px; color: var(--accent); font-weight: 700; line-height: 1.1; }
+  .setlist-time-value.combined { color: var(--text2); }
+  .setlist-time-sub { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; margin-top: 2px; }
+  /* Banter control row */
+  .banter-row { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .banter-label { font-size: 12px; color: var(--text2); font-family: 'DM Mono', monospace; flex: 1; }
+  .banter-stepper { display: flex; align-items: center; gap: 6px; }
+  .banter-btn { width: 26px; height: 26px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); color: var(--text2); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .banter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .banter-val { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--accent); min-width: 52px; text-align: center; }
+  /* Cumulative timeline next to each song row */
+  .setlist-cumul { font-size: 10px; color: var(--text3); font-family: 'DM Mono', monospace; text-align: right; white-space: nowrap; }
+  .setlist-cumul-time { color: var(--accent); font-size: 11px; }
+
+  .song-picker-item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); gap: 12px; cursor: pointer; }
+  .song-picker-title { flex: 1; font-size: 15px; }
+  .song-picker-dur { font-size: 12px; color: var(--text3); font-family: 'DM Mono', monospace; }
+  .song-picker-check { color: var(--accent); font-size: 18px; width: 20px; text-align: center; }
+
+  .share-option { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border); cursor: pointer; transition: color 0.2s; }
+  .share-option:hover { color: var(--accent); }
+  .share-option-icon { font-size: 22px; width: 32px; text-align: center; }
+  .share-option-text { font-size: 15px; font-weight: 500; }
+  .share-option-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px); background: var(--surface2); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 10px 20px; font-size: 14px; color: var(--text); z-index: 999; transition: transform 0.3s ease; white-space: nowrap; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  .text-muted { color: var(--text3); font-size: 13px; }
+  .mb-12 { margin-bottom: 12px; }
+  .mb-16 { margin-bottom: 16px; }
+  hr.divider { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<!-- ==================== MAIN ==================== -->
+<div class="screen active" id="mainScreen">
+  <div class="app-header">
+    <div class="logo">Song<span>Scroll</span></div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn-icon" id="themeToggleMain" onclick="toggleTheme()" title="Toggle light/dark">🌙</button>
+      <button class="btn-icon" onclick="showPhotoModal()" title="Scan handwritten lyrics">📷</button>
+      <button class="btn-icon" onclick="showAddSongModal()" title="Add Song">＋</button>
+    </div>
+  </div>
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('library')">🎵 Library</button>
+    <button class="tab-btn" onclick="switchTab('setlists')">📋 Set Lists</button>
+  </div>
+  <div class="content" id="libraryTab"><div id="libraryList"></div></div>
+  <div class="content" id="setlistsTab" style="display:none;"><div id="setlistsList"></div></div>
+  <button class="fab" onclick="fabAction()">＋</button>
+</div>
+
+<!-- ==================== PERFORM ==================== -->
+<div id="performScreen">
+  <div class="perform-header">
+    <button class="btn-icon" onclick="exitPerform()" style="background:none;border:none;font-size:20px;flex-shrink:0;">←</button>
+    <div class="perform-title" id="performTitle"></div>
+    <div style="width:36px;flex-shrink:0;"></div>
+  </div>
+  <div class="perform-note" id="performNote" style="display:none;">
+    <span class="perform-note-label">Note</span><span id="performNoteText"></span>
+  </div>
+
+  <!-- Unified toolbar: Transpose | Font Size | Theme -->
+  <div class="perform-toolbar">
+    <!-- Transpose -->
+    <span class="toolbar-label">Transpose</span>
+    <div class="toolbar-group">
+      <button class="ptrans-btn" onclick="performTransposeChange(-1)">−</button>
+      <div class="ptrans-display" id="ptransDisplay">Original</div>
+      <button class="ptrans-btn" onclick="performTransposeChange(1)">＋</button>
+      <button class="ptrans-save-btn" id="ptransSaveBtn" onclick="saveTransposeForGig()">Save for gig</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <!-- Font size -->
+    <span class="toolbar-label">Size</span>
+    <div class="toolbar-group">
+      <button class="font-size-btn" onclick="changeFontSize(-2)" style="font-size:11px;">A−</button>
+      <div class="font-size-display" id="fontSizeDisplay">18px</div>
+      <button class="font-size-btn" onclick="changeFontSize(2)" style="font-size:15px;">A+</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <!-- Theme -->
+    <span class="toolbar-label">Theme</span>
+    <button class="theme-toggle" id="themeTogglePerform" onclick="toggleTheme()">🌙</button>
+    <!-- Reset transpose -->
+    <div class="toolbar-divider"></div>
+    <button class="ptrans-save-btn" onclick="resetTranspose()" style="color:var(--text3);border-color:var(--border);background:none;">Reset key</button>
+  </div>
+
+  <div class="perform-content" id="performContent">
+    <div class="perform-lyrics" id="performLyrics"></div>
+  </div>
+  <div class="perform-controls">
+    <div class="speed-control">
+      <span class="speed-label">Slow</span>
+      <input type="range" class="speed-slider" id="speedSlider" min="1" max="10" value="3" oninput="updateSpeed()">
+      <span class="speed-label" style="text-align:right;">Fast</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;align-items:center;">
+      <button class="scroll-nudge-btn" id="scrollUpBtn" onpointerdown="startNudge(-1)" onpointerup="stopNudge()" onpointerleave="stopNudge()">▲</button>
+      <button class="play-btn" id="playBtn" onclick="toggleScroll()">▶</button>
+      <button class="scroll-nudge-btn" id="scrollDownBtn" onpointerdown="startNudge(1)" onpointerup="stopNudge()" onpointerleave="stopNudge()">▼</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SETLIST VIEW ==================== -->
+<div class="screen" id="setlistViewScreen">
+  <div class="app-header">
+    <button class="btn-ghost btn-sm" onclick="showScreen('mainScreen');switchTab('setlists');">← Back</button>
+    <div class="logo" style="font-size:18px;" id="setlistViewTitle">Set List</div>
+    <button class="btn-icon" onclick="showShareModal()">⬆</button>
+  </div>
+  <div class="content">
+    <div id="setlistTimePanel" style="display:none;" class="setlist-time-panel">
+      <div class="setlist-time-totals">
+        <div class="setlist-time-col">
+          <div class="setlist-time-label">Music</div>
+          <div class="setlist-time-value" id="slMusicTime">—</div>
+          <div class="setlist-time-sub" id="slMusicSub"></div>
+        </div>
+        <div class="setlist-time-col">
+          <div class="setlist-time-label">Banter</div>
+          <div class="setlist-time-value" id="slBanterTime">—</div>
+          <div class="setlist-time-sub" id="slBanterSub"></div>
+        </div>
+        <div class="setlist-time-col">
+          <div class="setlist-time-label">Total on stage</div>
+          <div class="setlist-time-value combined" id="slTotalTime">—</div>
+          <div class="setlist-time-sub" id="slTotalSub"></div>
+        </div>
+      </div>
+      <div class="banter-row">
+        <span class="banter-label">⏱ Banter per gap</span>
+        <div class="banter-stepper">
+          <button class="banter-btn" onclick="changeBanter(-0.5)">−</button>
+          <div class="banter-val" id="banterVal">1 min</div>
+          <button class="banter-btn" onclick="changeBanter(0.5)">＋</button>
+        </div>
+      </div>
+    </div>
+    <div id="setlistViewItems"></div>
+    <div style="margin-top:20px;"><button class="btn btn-ghost" onclick="showAddSongsToSetlist()">＋ Add Songs</button></div>
+  </div>
+</div>
+
+<!-- ==================== MODALS ==================== -->
+
+<!-- Add/Edit Song -->
+<div class="modal-overlay" id="addSongModal">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="songModalTitle">Add Song</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="autosave-badge" id="autosaveBadge">✓ Saved</span>
+        <button class="modal-close" onclick="closeModal('addSongModal')">×</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Song Title</label>
+      <input class="form-input" id="songTitle" placeholder="e.g. Blackbird" oninput="triggerAutosave()" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Key</label>
+        <select class="form-select" id="songKey" onchange="triggerAutosave()">
+          <option value="">—</option>
+          <option>A</option><option>Am</option><option>Bb</option><option>B</option>
+          <option>C</option><option>D</option><option>Dm</option><option>E</option>
+          <option>Em</option><option>F</option><option>G</option><option>Gm</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Scroll Speed</label>
+        <select class="form-select" id="songSpeed" onchange="triggerAutosave()">
+          <option value="2">Slow</option>
+          <option value="3" selected>Medium</option>
+          <option value="5">Fast</option>
+          <option value="7">Very Fast</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Performance Note</label>
+        <input class="form-input" id="songNote" placeholder="e.g. Capo 3rd fret" oninput="triggerAutosave()" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Duration (mins)</label>
+        <input class="form-input" id="songDuration" type="number" min="0" max="60" step="0.5" placeholder="e.g. 3.5" oninput="triggerAutosave()" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Lyrics & Chords</label>
+      <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+        <div style="font-size:24px;margin-bottom:6px;">📄</div>
+        <div style="font-size:13px;">Upload a .txt file &nbsp;<span style="color:var(--text3);font-size:12px;">or type/paste below</span></div>
+        <input type="file" id="fileInput" accept=".txt" onchange="handleFileUpload(event)">
+      </div>
+      <textarea class="form-textarea" id="songLyrics" placeholder="Paste lyrics and chords here...&#10;&#10;Wrap chords in [brackets]:&#10;[G]Blackbird singing in the [Em]dead of night" oninput="triggerAutosave()"></textarea>
+    </div>
+    <button class="btn btn-ghost" style="width:100%;" onclick="closeModal('addSongModal')">Done</button>
+  </div>
+</div>
+
+<!-- Photo / Multi-page OCR -->
+<div class="modal-overlay" id="photoModal">
+  <div class="modal">
+    <div class="modal-title">
+      <span>📷 Scan Handwritten Lyrics</span>
+      <button class="modal-close" onclick="closeModal('photoModal')">×</button>
+    </div>
+    <div id="ocrStep1">
+      <p class="text-muted mb-16">Photograph each page of your lyrics in order. SongScroll stitches them together into one song automatically.</p>
+      <div class="pages-strip" id="pagesStrip">
+        <button class="pages-add-btn" id="addPageBtn" onclick="document.getElementById('photoInput').click()">
+          <span style="font-size:22px;">📸</span><span>Add page</span>
+        </button>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" onchange="handlePagePhoto(event)" style="display:none;">
+      <div id="ocrProgressWrap" style="display:none;" class="ocr-progress-wrap">
+        <div class="ocr-progress-label" id="ocrProgressLabel">Reading page 1…</div>
+        <div class="ocr-progress-bar"><div class="ocr-progress-fill" id="ocrProgressFill"></div></div>
+      </div>
+      <p class="text-muted" id="ocrHint" style="margin-top:8px;font-size:12px;text-align:center;">Tap "Add page" to photograph your first page</p>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button class="btn btn-ghost" style="flex:1;" onclick="closeModal('photoModal')">Cancel</button>
+        <button class="btn btn-primary" style="flex:1;" id="ocrReadBtn" onclick="runMultiOcr()" disabled>Read Lyrics</button>
+      </div>
+    </div>
+    <div id="ocrStep2" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">Song Title</label>
+        <input class="form-input" id="ocrTitle" placeholder="Give this song a title" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Extracted Lyrics — edit as needed</label>
+        <textarea class="form-textarea" id="ocrLyrics" style="min-height:180px;"></textarea>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-ghost" style="flex:1;" onclick="resetPhotoModal()">← Re-scan</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="saveFromOcr()">Add to Library</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- New Setlist -->
+<div class="modal-overlay" id="addSetlistModal">
+  <div class="modal">
+    <div class="modal-title"><span>New Set List</span><button class="modal-close" onclick="closeModal('addSetlistModal')">×</button></div>
+    <div class="form-group">
+      <label class="form-label">Set List Name</label>
+      <input class="form-input" id="setlistName" placeholder="e.g. Saturday Winery Gig" />
+    </div>
+    <div style="display:flex;gap:10px;margin-top:8px;">
+      <button class="btn btn-ghost" style="flex:1;" onclick="closeModal('addSetlistModal')">Cancel</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="saveSetlist()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Song Picker -->
+<div class="modal-overlay" id="songPickerModal">
+  <div class="modal">
+    <div class="modal-title"><span>Add Songs</span><button class="modal-close" onclick="closeModal('songPickerModal')">×</button></div>
+    <p class="text-muted mb-16">Tap songs to add or remove from this set list.</p>
+    <div id="songPickerList"></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:16px;" onclick="confirmAddSongs()">Done</button>
+  </div>
+</div>
+
+<!-- Share -->
+<div class="modal-overlay" id="shareModal">
+  <div class="modal">
+    <div class="modal-title"><span>Share Set List</span><button class="modal-close" onclick="closeModal('shareModal')">×</button></div>
+    <div class="share-option" onclick="printSetlist()">
+      <div class="share-option-icon">🖨️</div>
+      <div><div class="share-option-text">Print Set List</div><div class="share-option-sub">Clean printable format with keys, notes &amp; times</div></div>
+    </div>
+    <div class="share-option" onclick="copySetlistText()">
+      <div class="share-option-icon">📋</div>
+      <div><div class="share-option-text">Copy as Text</div><div class="share-option-sub">Copy running order to clipboard</div></div>
+    </div>
+    <div class="share-option" onclick="shareNative()">
+      <div class="share-option-icon">⬆️</div>
+      <div><div class="share-option-text">Share via iPhone</div><div class="share-option-sub">Send via Messages, WhatsApp, AirDrop &amp; more</div></div>
+    </div>
+    <div class="share-option" onclick="shareFullSetlist()">
+      <div class="share-option-icon">🔗</div>
+      <div><div class="share-option-text">Share Full Set List</div><div class="share-option-sub">All songs &amp; lyrics packed into a shareable link</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Full Setlist Share View (opened via link) -->
+<div class="modal-overlay" id="sharedSetlistModal">
+  <div class="modal" style="max-height:95vh;">
+    <div class="modal-title"><span id="sharedSetlistTitle">Shared Set List</span><button class="modal-close" onclick="closeModal('sharedSetlistModal')">×</button></div>
+    <p class="text-muted mb-16" id="sharedSetlistMeta"></p>
+    <div id="sharedSetlistSongs"></div>
+    <div style="margin-top:20px;">
+      <button class="btn btn-primary" style="width:100%;" onclick="importSharedSetlist()">⬇ Import to My Library</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+let state = {
+  songs: [], setlists: [], currentTab: 'library',
+  editingSongId: null, viewingSetlistId: null, pickerSelected: [],
+  theme: 'dark',    // 'dark' | 'light'
+  lyricsSize: 18,   // px
+};
+let scrollInterval = null, isScrolling = false, currentSongId = null;
+let performTransposeSemitones = 0, autosaveTimer = null;
+let ocrPages = [];
+
+// Safe localStorage wrappers — iOS Safari can throw in private mode or on file://
+function lsSet(key, val) { try { localStorage.setItem(key, val); } catch(e) {} }
+function lsGet(key) { try { return localStorage.getItem(key); } catch(e) { return null; } }
+
+function save() {
+  lsSet('ss_songs', JSON.stringify(state.songs));
+  lsSet('ss_setlists', JSON.stringify(state.setlists));
+  lsSet('ss_prefs', JSON.stringify({ theme: state.theme, lyricsSize: state.lyricsSize }));
+}
+function load() {
+  try {
+    const s=lsGet('ss_songs'), sl=lsGet('ss_setlists'), pr=lsGet('ss_prefs');
+    if (s) state.songs=JSON.parse(s);
+    if (sl) state.setlists=JSON.parse(sl);
+    if (pr) { const p=JSON.parse(pr); state.theme=p.theme||'dark'; state.lyricsSize=p.lyricsSize||18; }
+  } catch(e) { state.songs=[]; state.setlists=[]; }
+}
+function uid() { return Date.now().toString(36)+Math.random().toString(36).substr(2); }
+
+// ============================================================
+// THEME
+// ============================================================
+function applyTheme() {
+  document.body.classList.toggle('light-mode', state.theme === 'light');
+  const icon = state.theme === 'light' ? '☀️' : '🌙';
+  const tmMain = document.getElementById('themeToggleMain');
+  const tmPerf = document.getElementById('themeTogglePerform');
+  if (tmMain) tmMain.textContent = icon;
+  if (tmPerf) tmPerf.textContent = icon;
+}
+function toggleTheme() {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  save();
+}
+
+// ============================================================
+// FONT SIZE
+// ============================================================
+function applyFontSize() {
+  document.documentElement.style.setProperty('--lyrics-size', state.lyricsSize + 'px');
+  const el = document.getElementById('fontSizeDisplay');
+  if (el) el.textContent = state.lyricsSize + 'px';
+}
+function changeFontSize(delta) {
+  state.lyricsSize = Math.min(36, Math.max(12, state.lyricsSize + delta));
+  applyFontSize();
+  save();
+}
+
+// ============================================================
+// AUTOSAVE
+// ============================================================
+function triggerAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    if (!document.getElementById('songTitle').value.trim()) return;
+    commitSong(true);
+    const badge = document.getElementById('autosaveBadge');
+    badge.classList.add('show');
+    setTimeout(() => badge.classList.remove('show'), 2200);
+  }, 800);
+}
+
+function commitSong(silent) {
+  const title = document.getElementById('songTitle').value.trim();
+  if (!title) return;
+  const durRaw = parseFloat(document.getElementById('songDuration').value);
+  const song = {
+    id: state.editingSongId || uid(),
+    title,
+    key: document.getElementById('songKey').value,
+    speed: document.getElementById('songSpeed').value,
+    note: document.getElementById('songNote').value.trim(),
+    duration: isNaN(durRaw) ? null : durRaw,
+    lyrics: document.getElementById('songLyrics').value,
+    gigTranspose: state.editingSongId ? (state.songs.find(s=>s.id===state.editingSongId)?.gigTranspose || {}) : {},
+  };
+  if (state.editingSongId) {
+    const i = state.songs.findIndex(s => s.id === state.editingSongId);
+    if (i > -1) state.songs[i] = { ...state.songs[i], ...song };
+  } else {
+    state.editingSongId = song.id;
+    song._userAdded = true;
+    state.songs.push(song);
+  }
+  save(); renderLibrary();
+  if (!silent) showToast('Song saved ✓');
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function fmtDuration(mins) {
+  if (!mins) return '';
+  const m = Math.floor(mins), s = Math.round((mins - m) * 60);
+  return s > 0 ? `${m}m ${s}s` : `${m}m`;
+}
+function fmtTotalTime(totalMins) {
+  const h = Math.floor(totalMins / 60), m = Math.round(totalMins % 60);
+  return h > 0 ? `${h}h ${m}m` : `${m} min${m !== 1 ? 's' : ''}`;
+}
+
+function renderLibrary() {
+  const el = document.getElementById('libraryList');
+  if (!state.songs.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🎵</div><h3>Your library is empty</h3><p>Tap + to add a song, or use 📷 to scan handwritten lyrics.</p></div>`;
+    return;
+  }
+  el.innerHTML = state.songs.map(s => `
+    <div class="song-card" onclick="openSong('${s.id}')">
+      <div class="song-card-info">
+        <div class="song-card-title">${esc(s.title)}</div>
+        <div class="song-card-meta">${s.key?'Key of '+s.key:'No key set'}${s.duration?' · '+fmtDuration(s.duration):''}</div>
+        ${s.note?`<div class="song-card-note">♪ ${esc(s.note)}</div>`:''}
+      </div>
+      <div class="song-card-actions">
+        <button class="btn-icon" onclick="event.stopPropagation();editSong('${s.id}')">✏️</button>
+        <button class="btn-icon" onclick="event.stopPropagation();deleteSong('${s.id}')">🗑️</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderSetlists() {
+  const el = document.getElementById('setlistsList');
+  if (!state.setlists.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📋</div><h3>No set lists yet</h3><p>Tap + to create your first set list.</p></div>`;
+    return;
+  }
+  el.innerHTML = state.setlists.map(sl => {
+    const songs = sl.songIds.map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+    const pills = songs.slice(0,4).map(s => `<span class="setlist-pill">${esc(s.title)}</span>`).join('');
+    const more = songs.length > 4 ? `<span class="setlist-pill">+${songs.length-4} more</span>` : '';
+    const musicMins = songs.reduce((acc, s) => acc + (s.duration || 0), 0);
+    const banterCardMins = Math.max(0, songs.length - 1) * (sl.banterPerGap !== undefined ? sl.banterPerGap : 1);
+    const totalMins = musicMins + banterCardMins;
+    const timeStr = totalMins > 0 ? `⏱ ~${fmtTotalTime(totalMins)} on stage` : '';
+    return `<div class="setlist-card" onclick="openSetlist('${sl.id}')">
+      <div class="setlist-card-header">
+        <div>
+          <div class="setlist-card-title">${esc(sl.name)}</div>
+          <div class="setlist-card-meta">${songs.length} song${songs.length!==1?'s':''}${timeStr?' · '+timeStr:''}</div>
+        </div>
+        <button class="btn-icon" onclick="event.stopPropagation();deleteSetlist('${sl.id}')">🗑️</button>
+      </div>
+      ${songs.length?`<div class="setlist-songs-preview">${pills}${more}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function renderSetlistView(id) {
+  const sl = state.setlists.find(s => s.id === id); if (!sl) return;
+  state.viewingSetlistId = id;
+  document.getElementById('setlistViewTitle').textContent = sl.name;
+  const songs = sl.songIds.map(sid => state.songs.find(s => s.id === sid)).filter(Boolean);
+  if (sl.banterPerGap === undefined) sl.banterPerGap = 1;
+  updateTimePanelDisplay(songs, sl);
+  const el = document.getElementById('setlistViewItems');
+  if (!songs.length) {
+    el.innerHTML = '<div class="empty-state"><div class="empty-state-icon">🎵</div><h3>No songs yet</h3><p>Tap "Add Songs" below.</p></div>';
+    return;
+  }
+  const banter = sl.banterPerGap || 0;
+  let cumul = 0;
+  el.innerHTML = songs.map((s, i) => {
+    const startTime = cumul;
+    const hasDur = !!s.duration;
+    if (hasDur) cumul += s.duration;
+    if (i < songs.length - 1) cumul += banter;
+    const startStr = startTime === 0 ? 'Start' : fmtTotalTime(startTime);
+    return `<div class="setlist-view-item" onclick="openSong('${s.id}')">
+      <div class="setlist-num">${i+1}</div>
+      <div style="flex:1;">
+        <div class="setlist-item-title">${esc(s.title)}</div>
+        ${s.note ? `<div class="setlist-item-note">♪ ${esc(s.note)}</div>` : ''}
+      </div>
+      <div class="setlist-cumul">
+        ${hasDur
+          ? `<div class="setlist-cumul-time">@ ${startStr}</div><div>${fmtDuration(s.duration)}</div>`
+          : `<div style="color:var(--text3)">${s.key || ''}</div>`}
+      </div>
+      <button class="btn-icon btn-sm" onclick="event.stopPropagation();removeSongFromSetlist('${sl.id}','${s.id}')">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function updateTimePanelDisplay(songs, sl) {
+  const musicMins = songs.reduce((a, s) => a + (s.duration || 0), 0);
+  const withDur = songs.filter(s => s.duration).length;
+  const gaps = Math.max(0, songs.length - 1);
+  const banter = sl.banterPerGap || 0;
+  const banterMins = gaps * banter;
+  const totalMins = musicMins + banterMins;
+  const panel = document.getElementById('setlistTimePanel');
+  if (songs.length > 0) {
+    panel.style.display = 'block';
+    document.getElementById('slMusicTime').textContent = musicMins > 0 ? fmtTotalTime(musicMins) : '—';
+    document.getElementById('slMusicSub').textContent = withDur < songs.length ? `${withDur}/${songs.length} songs timed` : `${songs.length} songs`;
+    document.getElementById('slBanterTime').textContent = banterMins > 0 ? fmtTotalTime(banterMins) : '—';
+    document.getElementById('slBanterSub').textContent = gaps > 0 ? `${gaps} gap${gaps!==1?'s':''} × ${fmtDuration(banter)}` : 'no gaps yet';
+    document.getElementById('slTotalTime').textContent = totalMins > 0 ? fmtTotalTime(totalMins) : '—';
+    document.getElementById('slTotalSub').textContent = totalMins > 0 ? 'music + banter' : '';
+    const bval = banter === 0 ? 'None' : banter < 1 ? `${Math.round(banter*60)}s` : banter === 1 ? '1 min' : `${banter} mins`;
+    document.getElementById('banterVal').textContent = bval;
+  } else {
+    panel.style.display = 'none';
+  }
+}
+
+function changeBanter(delta) {
+  const sl = state.setlists.find(s => s.id === state.viewingSetlistId); if (!sl) return;
+  sl.banterPerGap = Math.max(0, Math.round(((sl.banterPerGap || 1) + delta) * 2) / 2);
+  save();
+  const songs = sl.songIds.map(sid => state.songs.find(s => s.id === sid)).filter(Boolean);
+  updateTimePanelDisplay(songs, sl);
+  renderSetlistView(state.viewingSetlistId);
+}
+
+// ============================================================
+// NAV
+// ============================================================
+function showScreen(id) { document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); document.getElementById(id)?.classList.add('active'); }
+function switchTab(tab) {
+  state.currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='library')||(i===1&&tab==='setlists')));
+  document.getElementById('libraryTab').style.display = tab==='library' ? 'block' : 'none';
+  document.getElementById('setlistsTab').style.display = tab==='setlists' ? 'block' : 'none';
+  if (tab==='library') renderLibrary(); else renderSetlists();
+}
+function fabAction() { state.currentTab==='library' ? showAddSongModal() : showAddSetlistModal(); }
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+// ============================================================
+// SONGS
+// ============================================================
+function showAddSongModal(prefill) {
+  state.editingSongId = null;
+  document.getElementById('songModalTitle').textContent = 'Add Song';
+  document.getElementById('autosaveBadge').classList.remove('show');
+  document.getElementById('songTitle').value = prefill?.title || '';
+  document.getElementById('songKey').value = prefill?.key || '';
+  document.getElementById('songSpeed').value = prefill?.speed || '3';
+  document.getElementById('songNote').value = prefill?.note || '';
+  document.getElementById('songDuration').value = prefill?.duration || '';
+  document.getElementById('songLyrics').value = prefill?.lyrics || '';
+  openModal('addSongModal');
+}
+
+function editSong(id) {
+  const s = state.songs.find(s => s.id === id); if (!s) return;
+  state.editingSongId = id;
+  document.getElementById('songModalTitle').textContent = 'Edit Song';
+  document.getElementById('autosaveBadge').classList.remove('show');
+  document.getElementById('songTitle').value = s.title;
+  document.getElementById('songKey').value = s.key || '';
+  document.getElementById('songSpeed').value = s.speed || '3';
+  document.getElementById('songNote').value = s.note || '';
+  document.getElementById('songDuration').value = s.duration || '';
+  document.getElementById('songLyrics').value = s.lyrics || '';
+  openModal('addSongModal');
+}
+
+function deleteSong(id) {
+  if (!confirm('Delete this song?')) return;
+  state.songs = state.songs.filter(s => s.id !== id);
+  state.setlists.forEach(sl => { sl.songIds = sl.songIds.filter(sid => sid !== id); });
+  save(); renderLibrary(); showToast('Song deleted');
+}
+
+function handleFileUpload(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('songLyrics').value = ev.target.result;
+    if (!document.getElementById('songTitle').value) document.getElementById('songTitle').value = file.name.replace(/\.[^.]+$/, '');
+    triggerAutosave(); showToast('File loaded ✓');
+  };
+  reader.readAsText(file); e.target.value = '';
+}
+
+// ============================================================
+// MULTI-PAGE PHOTO OCR
+// ============================================================
+function showPhotoModal() { resetPhotoModal(); openModal('photoModal'); }
+
+function resetPhotoModal() {
+  ocrPages = [];
+  renderPagesStrip();
+  document.getElementById('ocrStep1').style.display = 'block';
+  document.getElementById('ocrStep2').style.display = 'none';
+  document.getElementById('ocrProgressWrap').style.display = 'none';
+  document.getElementById('ocrHint').style.display = 'block';
+  document.getElementById('ocrReadBtn').disabled = true;
+  document.getElementById('ocrTitle').value = '';
+  document.getElementById('ocrLyrics').value = '';
+}
+
+function renderPagesStrip() {
+  const strip = document.getElementById('pagesStrip');
+  let html = ocrPages.map((p,i) => `
+    <div class="page-thumb ${p.status}" id="thumb_${i}">
+      <img src="${p.dataUrl}" alt="Page ${i+1}">
+      <div class="page-thumb-label">Page ${i+1}${p.status==='done'?' ✓':p.status==='error'?' ✗':''}</div>
+      <button class="page-thumb-remove" onclick="removePage(${i})">✕</button>
+    </div>`).join('');
+  html += `<button class="pages-add-btn" onclick="document.getElementById('photoInput').click()">
+    <span style="font-size:22px;">📸</span><span>Add page</span>
+  </button>`;
+  strip.innerHTML = html;
+  const hint = document.getElementById('ocrHint');
+  const readBtn = document.getElementById('ocrReadBtn');
+  if (ocrPages.length === 0) {
+    hint.textContent = 'Tap "Add page" to photograph your first page';
+    readBtn.disabled = true;
+  } else {
+    hint.textContent = `${ocrPages.length} page${ocrPages.length!==1?'s':''} added — add more or tap "Read Lyrics"`;
+    readBtn.disabled = false;
+  }
+}
+
+function removePage(i) { ocrPages.splice(i, 1); renderPagesStrip(); }
+
+function handlePagePhoto(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const dataUrl = ev.target.result;
+    ocrPages.push({ dataUrl, base64: dataUrl.split(',')[1], mimeType: dataUrl.split(';')[0].split(':')[1], status: 'pending', text: '' });
+    renderPagesStrip();
+    setTimeout(() => { const strip=document.getElementById('pagesStrip'); strip.scrollLeft=strip.scrollWidth; }, 50);
+  };
+  reader.readAsDataURL(file); e.target.value = '';
+}
+
+async function runMultiOcr() {
+  if (!ocrPages.length) return;
+  const progressWrap=document.getElementById('ocrProgressWrap'), progressLabel=document.getElementById('ocrProgressLabel');
+  const progressFill=document.getElementById('ocrProgressFill'), readBtn=document.getElementById('ocrReadBtn');
+  progressWrap.style.display='block'; document.getElementById('ocrHint').style.display='none';
+  readBtn.disabled=true; readBtn.innerHTML='<span class="spinner-icon">⟳</span> Reading…';
+  let allText='', detectedTitle='';
+  for (let i=0; i<ocrPages.length; i++) {
+    const page=ocrPages[i];
+    progressFill.style.width=Math.round((i/ocrPages.length)*100)+'%';
+    progressLabel.textContent=`Reading page ${i+1} of ${ocrPages.length}…`;
+    const thumb=document.getElementById('thumb_'+i);
+    if (thumb) thumb.className='page-thumb processing';
+    try {
+      const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1200,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:page.mimeType,data:page.base64}},{type:'text',text:`Transcribe all handwritten text from this song lyric page accurately.\n${i===0?'If you can see a song title, output it first as: TITLE: [title]\n':''}For chord symbols (G, Am, C/E, D7, etc.) wrap them in square brackets like [G].\nOutput only the ${i===0?'TITLE line (if present) and ':''}lyrics — no commentary.`}]}]})});
+      const data=await res.json();
+      const text=data.content?.[0]?.text||'';
+      if (i===0) { const m=text.match(/^TITLE:\s*(.+)\n?/i); if(m) detectedTitle=m[1].trim(); page.text=text.replace(/^TITLE:\s*.+\n?/i,'').trim(); }
+      else page.text=text.trim();
+      page.status='done'; if(thumb) thumb.className='page-thumb done';
+      if (allText && page.text) allText+='\n\n'; allText+=page.text;
+    } catch(err) { page.status='error'; if(thumb) thumb.className='page-thumb error'; }
+  }
+  progressFill.style.width='100%'; progressLabel.textContent='Done! Review your lyrics below.';
+  await new Promise(r=>setTimeout(r,400));
+  document.getElementById('ocrStep1').style.display='none';
+  document.getElementById('ocrStep2').style.display='block';
+  document.getElementById('ocrTitle').value=detectedTitle;
+  document.getElementById('ocrLyrics').value=allText;
+  readBtn.innerHTML='Read Lyrics'; readBtn.disabled=false;
+}
+
+function saveFromOcr() {
+  const title=document.getElementById('ocrTitle').value.trim()||'Untitled Song';
+  const lyrics=document.getElementById('ocrLyrics').value.trim();
+  const id=uid();
+  state.songs.push({id,title,key:'',speed:'3',note:'',duration:null,lyrics,gigTranspose:{},_userAdded:true});
+  save(); closeModal('photoModal'); renderLibrary();
+  setTimeout(()=>editSong(id),300);
+  showToast('Song added — check and edit as needed ✓');
+}
+
+// ============================================================
+// TRANSPOSE ENGINE
+// ============================================================
+const CHROMATIC=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const ENHARMONIC={'Db':'C#','Eb':'D#','Fb':'E','Gb':'F#','Ab':'G#','Bb':'A#','Cb':'B'};
+function transposeNote(note,n){ const norm=ENHARMONIC[note]||note; const idx=CHROMATIC.indexOf(norm); if(idx===-1) return note; return CHROMATIC[(idx+n+120)%12]; }
+function transposeChord(chord,n){ if(n===0) return chord; return chord.replace(/([A-G][b#]?)((?:maj|min|m|sus|aug|dim|add|\d)*)(\/[A-G][b#]?)?/g,(_,root,qual,bass)=>transposeNote(root,n)+qual+(bass?'/'+transposeNote(bass.slice(1),n):'')); }
+function transposeLyrics(lyrics,n){ if(n===0) return lyrics; return lyrics.replace(/\[([^\]]+)\]/g,(_,chord)=>'['+transposeChord(chord,n)+']'); }
+
+// ============================================================
+// PERFORMANCE
+// ============================================================
+function openSong(id) {
+  const s = state.songs.find(s => s.id === id); if (!s) return;
+  currentSongId = id;
+  // Load saved gig transpose if any (keyed by setlist or 'solo')
+  const gigKey = state.viewingSetlistId || 'solo';
+  performTransposeSemitones = s.gigTranspose?.[gigKey] || 0;
+
+  document.getElementById('performTitle').textContent = s.title;
+  const noteEl = document.getElementById('performNote');
+  if (s.note) { document.getElementById('performNoteText').textContent = s.note; noteEl.style.display='block'; }
+  else noteEl.style.display='none';
+
+  updateTransposeDisplay();
+  refreshPerformLyrics();
+  document.getElementById('speedSlider').value = s.speed || 3;
+  document.getElementById('performContent').scrollTop = 0;
+  stopScroll();
+  applyFontSize();
+  document.getElementById('performScreen').classList.add('active');
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(()=>{});
+}
+
+function refreshPerformLyrics() {
+  const s = state.songs.find(s => s.id === currentSongId); if (!s) return;
+  document.getElementById('performLyrics').innerHTML = esc(transposeLyrics(s.lyrics||'', performTransposeSemitones)).replace(/\[([A-G][^\]]*)\]/g,'<span class="chord">[$1]</span>');
+}
+
+function performTransposeChange(delta) {
+  performTransposeSemitones += delta;
+  updateTransposeDisplay();
+  refreshPerformLyrics();
+  // Unsaved indicator
+  document.getElementById('ptransSaveBtn').classList.remove('saved');
+  document.getElementById('ptransSaveBtn').textContent = 'Save for gig';
+}
+
+function resetTranspose() {
+  performTransposeSemitones = 0;
+  updateTransposeDisplay();
+  refreshPerformLyrics();
+  document.getElementById('ptransSaveBtn').classList.remove('saved');
+  document.getElementById('ptransSaveBtn').textContent = 'Save for gig';
+}
+
+function saveTransposeForGig() {
+  const s = state.songs.find(s => s.id === currentSongId); if (!s) return;
+  if (!s.gigTranspose) s.gigTranspose = {};
+  const gigKey = state.viewingSetlistId || 'solo';
+  s.gigTranspose[gigKey] = performTransposeSemitones;
+  save();
+  const btn = document.getElementById('ptransSaveBtn');
+  btn.textContent = '✓ Saved';
+  btn.classList.add('saved');
+  showToast('Transpose saved for this gig ✓');
+}
+
+function updateTransposeDisplay() {
+  const el = document.getElementById('ptransDisplay');
+  if (performTransposeSemitones === 0) { el.textContent='Original'; return; }
+  el.textContent = (performTransposeSemitones>0?'+':'')+performTransposeSemitones+' st';
+}
+
+function exitPerform() { stopScroll(); document.getElementById('performScreen').classList.remove('active'); }
+function toggleScroll() { isScrolling ? stopScroll() : startScroll(); }
+function startScroll() {
+  isScrolling=true; document.getElementById('playBtn').textContent='⏸';
+  const speed=parseInt(document.getElementById('speedSlider').value);
+  scrollInterval=setInterval(()=>{ const el=document.getElementById('performContent'); el.scrollTop+=speed*0.5; if(el.scrollTop+el.clientHeight>=el.scrollHeight-10) stopScroll(); },50);
+}
+function stopScroll() { isScrolling=false; document.getElementById('playBtn').textContent='▶'; if(scrollInterval){clearInterval(scrollInterval);scrollInterval=null;} }
+function updateSpeed() {
+  if (isScrolling){stopScroll();startScroll();}
+  const s=state.songs.find(s=>s.id===currentSongId); if(s){s.speed=document.getElementById('speedSlider').value;save();}
+}
+
+let touchStartY=0;
+document.getElementById('performContent').addEventListener('touchstart',e=>{touchStartY=e.touches[0].clientY;},{passive:true});
+document.getElementById('performContent').addEventListener('touchend',e=>{if(Math.abs(e.changedTouches[0].clientY-touchStartY)<10) toggleScroll();});
+
+let nudgeInterval=null;
+function startNudge(dir){
+  stopScroll();
+  document.getElementById(dir<0?'scrollUpBtn':'scrollDownBtn').classList.add('nudging');
+  const el=document.getElementById('performContent'); el.scrollTop+=dir*40;
+  nudgeInterval=setInterval(()=>{el.scrollTop+=dir*40;},80);
+}
+function stopNudge(){
+  if(nudgeInterval){clearInterval(nudgeInterval);nudgeInterval=null;}
+  document.getElementById('scrollUpBtn').classList.remove('nudging');
+  document.getElementById('scrollDownBtn').classList.remove('nudging');
+}
+
+// ============================================================
+// SETLISTS
+// ============================================================
+function showAddSetlistModal(){openModal('addSetlistModal');document.getElementById('setlistName').value='';}
+function saveSetlist(){
+  const name=document.getElementById('setlistName').value.trim(); if(!name){showToast('Please name your set list');return;}
+  state.setlists.push({id:uid(),name,songIds:[]});
+  save();closeModal('addSetlistModal');renderSetlists();showToast('Set list created ✓');
+}
+function deleteSetlist(id){
+  if(!confirm('Delete this set list?')) return;
+  state.setlists=state.setlists.filter(sl=>sl.id!==id);
+  save();renderSetlists();showToast('Set list deleted');
+}
+function openSetlist(id){showScreen('setlistViewScreen');renderSetlistView(id);}
+function removeSongFromSetlist(slId,songId){
+  const sl=state.setlists.find(s=>s.id===slId); if(!sl) return;
+  sl.songIds=sl.songIds.filter(id=>id!==songId);
+  save();renderSetlistView(slId);
+}
+function showAddSongsToSetlist(){
+  const sl=state.setlists.find(s=>s.id===state.viewingSetlistId); if(!sl) return;
+  state.pickerSelected=[...sl.songIds];
+  const el=document.getElementById('songPickerList');
+  el.innerHTML=state.songs.length?state.songs.map(s=>{
+    const checked=state.pickerSelected.includes(s.id);
+    return `<div class="song-picker-item" onclick="togglePicker('${s.id}')">
+      <div class="song-picker-title">${esc(s.title)}</div>
+      ${s.duration?`<div class="song-picker-dur">${fmtDuration(s.duration)}</div>`:''}
+      <div class="song-picker-check" id="pick_${s.id}">${checked?'✓':''}</div>
+    </div>`;
+  }).join(''):'<p class="text-muted">No songs in library yet.</p>';
+  openModal('songPickerModal');
+}
+function togglePicker(id){
+  const check=document.getElementById('pick_'+id);
+  if(state.pickerSelected.includes(id)){state.pickerSelected=state.pickerSelected.filter(s=>s!==id);check.textContent='';}
+  else{state.pickerSelected.push(id);check.textContent='✓';}
+}
+function confirmAddSongs(){
+  const sl=state.setlists.find(s=>s.id===state.viewingSetlistId); if(!sl) return;
+  sl.songIds=[...state.pickerSelected];
+  save();closeModal('songPickerModal');renderSetlistView(state.viewingSetlistId);showToast('Set list updated ✓');
+}
+
+// ============================================================
+// SHARE & PRINT
+// ============================================================
+function showShareModal(){openModal('shareModal');}
+function getSetlistText(){
+  const sl=state.setlists.find(s=>s.id===state.viewingSetlistId); if(!sl) return '';
+  const songs=sl.songIds.map(id=>state.songs.find(s=>s.id===id)).filter(Boolean);
+  const musicMins=songs.reduce((a,s)=>a+(s.duration||0),0);
+  const banter=sl.banterPerGap!==undefined?sl.banterPerGap:1;
+  const banterMins=Math.max(0,songs.length-1)*banter;
+  const totalMins=musicMins+banterMins;
+  let t=`🎵 ${sl.name}\n${'─'.repeat(sl.name.length+2)}\n`;
+  if(totalMins>0){
+    t+=`⏱ Music: ${fmtTotalTime(musicMins)}`;
+    if(banterMins>0) t+=` + Banter: ${fmtTotalTime(banterMins)} = ${fmtTotalTime(totalMins)} on stage`;
+    t+='\n';
+  }
+  t+='\n';
+  let cumul=0;
+  songs.forEach((s,i)=>{
+    const atStr=cumul===0?'Start':fmtTotalTime(cumul);
+    t+=`${i+1}. ${s.title}`;
+    if(s.key) t+=` (Key of ${s.key})`;
+    if(s.duration){t+=` · ${fmtDuration(s.duration)}`;t+=` @ ${atStr}`;}
+    if(s.note) t+=`\n   ♪ ${s.note}`;
+    t+='\n';
+    if(s.duration) cumul+=s.duration;
+    if(i<songs.length-1) cumul+=banter;
+  });
+  return t+'\n— Created with SongScroll';
+}
+function copySetlistText(){
+  const text=getSetlistText();
+  if(navigator.clipboard){navigator.clipboard.writeText(text).then(()=>{closeModal('shareModal');showToast('Copied ✓');});}
+}
+function shareNative(){
+  const sl=state.setlists.find(s=>s.id===state.viewingSetlistId);
+  if(navigator.share){navigator.share({title:sl?.name||'Set List',text:getSetlistText()}).catch(()=>{});closeModal('shareModal');}
+  else copySetlistText();
+}
+function printSetlist(){
+  const sl=state.setlists.find(s=>s.id===state.viewingSetlistId); if(!sl) return;
+  const songs=sl.songIds.map(id=>state.songs.find(s=>s.id===id)).filter(Boolean);
+  const banter=sl.banterPerGap!==undefined?sl.banterPerGap:1;
+  const musicMins=songs.reduce((a,s)=>a+(s.duration||0),0);
+  const banterMins=Math.max(0,songs.length-1)*banter;
+  const totalMins=musicMins+banterMins;
+  let cumul=0;
+  const rows=songs.map((s,i)=>{
+    const atStr=cumul===0?'Start':fmtTotalTime(cumul);
+    if(s.duration) cumul+=s.duration;
+    if(i<songs.length-1) cumul+=banter;
+    return `<tr><td>${i+1}</td><td>${s.title}</td><td>${s.key?'Key of '+s.key:''}</td><td>${s.duration?fmtDuration(s.duration):''}</td><td style="color:#b8860b;font-family:monospace;">${s.duration?'@ '+atStr:''}</td><td>${s.note||''}</td></tr>`;
+  }).join('');
+  const totalRow=totalMins>0?`<tr style="border-top:2px solid #222;background:#fafafa;"><td></td><td style="font-weight:700;">Total</td><td></td><td style="font-weight:700;">${fmtTotalTime(musicMins)} music</td><td style="color:#b8860b;font-family:monospace;font-size:12px;">+${fmtTotalTime(banterMins)} banter</td><td style="font-weight:700;font-size:13px;">= ${fmtTotalTime(totalMins)} on stage</td></tr>`:'';
+  const w=window.open('','_blank');
+  w.document.write(`<!DOCTYPE html><html><head><title>${sl.name} — SongScroll</title>
+  <style>body{font-family:Georgia,serif;max-width:800px;margin:40px auto;color:#222}h1{font-size:28px;margin-bottom:4px}.sub{color:#999;font-size:14px;margin-bottom:30px}table{width:100%;border-collapse:collapse}th{text-align:left;padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#999;border-bottom:2px solid #222}td{padding:10px 8px;border-bottom:1px solid #ddd;font-size:14px}td:first-child{color:#999;font-size:13px;width:28px}td:last-child{font-size:12px;color:#888;font-style:italic}</style>
+  </head><body><h1>${sl.name}</h1><div class="sub">SongScroll — ${songs.length} songs · ${fmtTotalTime(musicMins)} music + ${fmtTotalTime(banterMins)} banter = ${fmtTotalTime(totalMins)} on stage (est. ${fmtDuration(banter)} banter per gap)</div>
+  <table><thead><tr><th>#</th><th>Song</th><th>Key</th><th>Duration</th><th>Stage time</th><th>Note</th></tr></thead><tbody>${rows}${totalRow}</tbody></table></body></html>`);
+  w.document.close();w.focus();setTimeout(()=>w.print(),500);closeModal('shareModal');
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2500);}
+
+// ============================================================
+// INIT
+// ============================================================
+load();
+
+// Version bump forces demo refresh without wiping user songs
+const DEMO_VERSION='v7';
+if(lsGet('ss_demo_version')!==DEMO_VERSION){
+  state.songs=state.songs.filter(s=>s._userAdded);
+  state.setlists=state.setlists.filter(sl=>sl._userAdded);
+  lsSet('ss_demo_version',DEMO_VERSION);
+}
+
+if(!state.songs.length){
+  state.songs=[
+    {
+      id:uid(),title:'Blackbird',key:'G',speed:'3',note:'Capo 2nd fret',duration:2.5,gigTranspose:{},
+      lyrics:`[G]Blackbird singing in the [Em]dead of night\n[C]Take these broken [D]wings and learn to [G]fly\n[G]All your life\n[Am]You were only [D]waiting for this [G]moment to arise\n\n[G]Blackbird singing in the [Em]dead of night\n[C]Take these sunken [D]eyes and learn to [G]see\n[G]All your life\n[Am]You were only [D]waiting for this [G]moment to be free\n\n[G]Blackbird [A7]fly, [G]Blackbird [A7]fly\n[C]Into the [D]light of the [G]dark black [A7]night\n\n[G]Blackbird [A7]fly, [G]Blackbird [A7]fly\n[C]Into the [D]light of the [G]dark black [A7]night\n\n[G]Blackbird singing in the [Em]dead of night\n[C]Take these broken [D]wings and learn to [G]fly\n[G]All your life\n[Am]You were only [D]waiting for this [G]moment to arise\n[Am]You were only [D]waiting for this [G]moment to arise\n[Am]You were only [D]waiting for this [G]moment to arise`
+    },
+    {
+      id:uid(),title:'Hallelujah',key:'C',speed:'2',note:'Capo 5th fret — slow and deliberate',duration:4.5,gigTranspose:{},
+      lyrics:`[C]I've heard there was a [Am]secret chord
+That [C]David played and it [Am]pleased the Lord
+But [F]you don't really [G]care for music, [C]do [G]you?
+It [C]goes like this, the [F]fourth, the [G]fifth
+The [Am]minor fall, the [F]major lift
+The [G]baffled king com[E7]posing Halle[Am]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+
+[C]Your faith was strong but you [Am]needed proof
+You [C]saw her bathing [Am]on the roof
+Her [F]beauty and the [G]moonlight over[C]threw [G]you
+She [C]tied you to a [F]kitchen chair
+She [G]broke your throne, she [Am]cut your hair
+And [G]from your lips she [F]drew the Halle[C]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+
+[C]Maybe I have been [Am]here before
+I [C]know this room, I've [Am]walked this floor
+I [F]used to live a[G]lone before I [C]knew [G]you
+I've [C]seen your flag on the [Am]marble arch
+[C]Love is not a [Am]victory march
+It's a [F]cold and it's a [G]broken Halle[Am]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+
+[C]There was a time you [Am]let me know
+What's [C]real and going [Am]on below
+But [F]now you never [G]show it to me, [C]do [G]you?
+And [C]remember when I [Am]moved in you
+The [C]holy dark was [Am]moving too
+And [G]every breath we [F]drew was Halle[Am]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+
+[C]Maybe there's a [Am]God above
+And [C]all I ever [Am]learned from love
+Was [F]how to shoot at [G]someone who out[C]drew [G]you
+It's [C]not a cry you [Am]can hear at night
+It's [C]not somebody [Am]who has seen the light
+It's a [F]cold and it's a [G]broken Halle[Am]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+
+[C]I did my best, it [Am]wasn't much
+I [C]couldn't feel, so I [Am]tried to touch
+I've [F]told the truth, I [G]didn't come to [C]fool [G]you
+And [C]even though it [Am]all went wrong
+I'll [C]stand before the [Am]Lord of Song
+With [G]nothing on my [F]tongue but Halle[Am]lujah
+
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [Am]Hallelujah
+[F]Hallelujah, [C]Halle[G]lujah
+[C]Hallelujah`
+    }
+  ];
+  save();
+}
+
+applyTheme();
+applyFontSize();
+renderLibrary();
+
+// ============================================================
+// SHARE FULL SETLIST VIA LINK
+// ============================================================
+function shareFullSetlist() {
+  const sl = state.setlists.find(s => s.id === state.viewingSetlistId); if (!sl) return;
+  const songs = sl.songIds.map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+  // Pack the setlist + all song data into a compact object, base64-encode it
+  const payload = {
+    v: 1,
+    name: sl.name,
+    banter: sl.banterPerGap !== undefined ? sl.banterPerGap : 1,
+    songs: songs.map(s => ({
+      t: s.title,
+      k: s.key || '',
+      n: s.note || '',
+      d: s.duration || 0,
+      l: s.lyrics || ''
+    }))
+  };
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  // Build a self-contained URL using the current page + hash
+  const url = window.location.href.split('#')[0] + '#sl=' + encoded;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => {
+      closeModal('shareModal');
+      showToast('Link copied — send to anyone! 🔗');
+    });
+  } else if (navigator.share) {
+    navigator.share({ title: sl.name + ' — SongScroll', url }).catch(() => {});
+    closeModal('shareModal');
+  } else {
+    prompt('Copy this link:', url);
+    closeModal('shareModal');
+  }
+}
+
+// On load, check if URL contains a shared setlist hash
+function checkSharedLink() {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#sl=')) return;
+  try {
+    const encoded = hash.slice(4);
+    const payload = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+    if (!payload.songs) return;
+    // Show preview modal
+    document.getElementById('sharedSetlistTitle').textContent = '🎵 ' + payload.name;
+    const totalMins = payload.songs.reduce((a, s) => a + (s.d || 0), 0);
+    const banter = payload.banter || 1;
+    const banterMins = Math.max(0, payload.songs.length - 1) * banter;
+    document.getElementById('sharedSetlistMeta').textContent =
+      `${payload.songs.length} song${payload.songs.length !== 1 ? 's' : ''}` +
+      (totalMins > 0 ? ` · ~${fmtTotalTime(totalMins + banterMins)} on stage` : '') +
+      ' — tap Import to add to your library';
+    document.getElementById('sharedSetlistSongs').innerHTML = payload.songs.map((s, i) =>
+      `<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start;">
+        <span style="color:var(--text3);font-size:12px;font-family:'DM Mono',monospace;width:20px;flex-shrink:0;">${i+1}</span>
+        <div>
+          <div style="font-size:15px;font-weight:500;">${esc(s.t)}</div>
+          ${s.k ? `<div style="font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;">Key of ${esc(s.k)}</div>` : ''}
+          ${s.n ? `<div style="font-size:11px;color:var(--accent);font-family:'DM Mono',monospace;">♪ ${esc(s.n)}</div>` : ''}
+        </div>
+        ${s.d ? `<div style="margin-left:auto;font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;">${fmtDuration(s.d)}</div>` : ''}
+      </div>`
+    ).join('');
+    // Store payload for import
+    window._pendingSharedSetlist = payload;
+    openModal('sharedSetlistModal');
+    // Clean hash so refresh doesn't re-open
+    history.replaceState(null, '', window.location.pathname);
+  } catch(e) { console.warn('Invalid shared setlist link', e); }
+}
+
+function importSharedSetlist() {
+  const payload = window._pendingSharedSetlist; if (!payload) return;
+  // Add songs that don't already exist (match by title)
+  const newSongIds = [];
+  payload.songs.forEach(s => {
+    const existing = state.songs.find(x => x.title.toLowerCase() === s.t.toLowerCase());
+    if (existing) {
+      newSongIds.push(existing.id);
+    } else {
+      const id = uid();
+      state.songs.push({ id, title: s.t, key: s.k, note: s.n, duration: s.d || null, lyrics: s.l, speed: '3', gigTranspose: {}, _userAdded: true });
+      newSongIds.push(id);
+    }
+  });
+  // Create the setlist
+  const slId = uid();
+  state.setlists.push({ id: slId, name: payload.name, songIds: newSongIds, banterPerGap: payload.banter || 1 });
+  save();
+  closeModal('sharedSetlistModal');
+  renderLibrary();
+  renderSetlists();
+  showToast(`"${payload.name}" imported — ${payload.songs.length} songs added ✓`);
+  // Open the imported setlist
+  setTimeout(() => { switchTab('setlists'); openSetlist(slId); }, 400);
+}
+
+checkSharedLink();
+
+// iOS-safe tap delegation — handles divs with onclick on mobile Safari
+// where click events on non-interactive elements can be swallowed
+document.addEventListener('touchend', function(e) {
+  // Walk up from touch target to find an element with onclick
+  let el = e.target;
+  for (let i = 0; i < 6; i++) {
+    if (!el || el === document.body) break;
+    // Skip if it's already a natively clickable element
+    const tag = el.tagName;
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A') break;
+    if (el.hasAttribute('onclick')) {
+      const rect = el.getBoundingClientRect();
+      const touch = e.changedTouches[0];
+      // Only fire if touch ended within the element bounds
+      if (touch.clientX >= rect.left && touch.clientX <= rect.right &&
+          touch.clientY >= rect.top && touch.clientY <= rect.bottom) {
+        e.preventDefault();
+        el.click();
+        return;
+      }
+    }
+    el = el.parentElement;
+  }
+}, { passive: false });
+</script>
+</body>
+</html>
